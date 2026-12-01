@@ -332,6 +332,20 @@ export async function executeReadTool(
       );
     }
 
+    case "list_pentest_batches": {
+      return apiCall(`${base}/api/pentest/batches`, { method: "GET" }, cookies);
+    }
+
+    case "get_pentest_batch": {
+      const batchId = String((input as Record<string, unknown>)?.batch_id ?? "").trim();
+      if (!batchId) return JSON.stringify({ error: true, message: "batch_id is required" });
+      return apiCall(
+        `${base}/api/pentest/batches/${encodeURIComponent(batchId)}`,
+        { method: "GET" },
+        cookies
+      );
+    }
+
     case "list_ai_agents": {
       return apiCall(`${base}/api/ai-agents`, { method: "GET" }, cookies);
     }
