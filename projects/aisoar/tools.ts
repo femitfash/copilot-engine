@@ -120,6 +120,28 @@ export const READ_TOOLS: Tool[] = [
     },
   },
   {
+    name: "list_pentest_batches",
+    description:
+      "List multi-target SWARM/pentest batches (a pasted IP list or CIDR range launched as one scan per host) for the active profile, with per-state counts (queued, running, skipped, failed). Read-only. Use for 'which batches have I launched' or 'how far along is my range scan'.",
+    input_schema: {
+      type: "object" as const,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: "get_pentest_batch",
+    description:
+      "Get one SWARM/pentest batch by id: every host with its state, queue position, live ledger status, and the reason a host was skipped or failed (e.g. not authorized, unreachable, already active). Read-only; cannot cancel a batch from chat.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        batch_id: { type: "string", description: "Batch id from list_pentest_batches" },
+      },
+      required: ["batch_id"],
+    },
+  },
+  {
     name: "get_threat_intel",
     description:
       "Get threat intelligence watchlist statistics and recent findings",
