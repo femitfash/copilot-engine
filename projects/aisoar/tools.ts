@@ -120,6 +120,28 @@ export const READ_TOOLS: Tool[] = [
     },
   },
   {
+    name: "list_sast_batches",
+    description:
+      "List multi-repository SAST batches (several Git repos queued and scanned one after another) for the active profile, with per-state counts (pending, running, completed, partial, failed, skipped, cancelled). Read-only. Use for 'which repo batches have I launched' or 'how far along is my multi-repo scan'.",
+    input_schema: {
+      type: "object" as const,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: "get_sast_batch",
+    description:
+      "Get one multi-repository SAST batch by id: every repo in order with its state, backing scan id, finding count, the size/limit precheck (files vs the per-scan file limit) when one was recorded, and the reason a repo was skipped or failed (e.g. access denied, not found, already active, partial coverage). Read-only; cannot launch or cancel a batch from chat.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        batch_id: { type: "string", description: "Batch id from list_sast_batches" },
+      },
+      required: ["batch_id"],
+    },
+  },
+  {
     name: "get_threat_intel",
     description:
       "Get threat intelligence watchlist statistics and recent findings",

@@ -316,6 +316,20 @@ export async function executeReadTool(
       );
     }
 
+    case "list_sast_batches": {
+      return apiCall(`${base}/api/sast/batches`, { method: "GET" }, cookies);
+    }
+
+    case "get_sast_batch": {
+      const batchId = String((input as Record<string, unknown>)?.batch_id ?? "").trim();
+      if (!batchId) return JSON.stringify({ error: true, message: "batch_id is required" });
+      return apiCall(
+        `${base}/api/sast/batches/${encodeURIComponent(batchId)}`,
+        { method: "GET" },
+        cookies
+      );
+    }
+
     case "get_threat_intel": {
       return apiCall(
         `${base}/api/threat-intel/watchlist-stats`,
