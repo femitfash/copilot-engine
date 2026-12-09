@@ -712,6 +712,30 @@ export const READ_TOOLS: Tool[] = [
       required: [],
     },
   },
+  // Support Desk (AISOAR /api/support/*) — customer-scoped by the caller's own session.
+  {
+    name: "search_support_tickets",
+    description:
+      "Search the signed-in user's own support tickets (subject, text, or ticket number such as ZT-1001). Use this BEFORE offering to raise a ticket, to avoid duplicates, and when the user asks about the status of a ticket. Returns only customer-visible fields (status, priority, dates) — never internal notes. Omit query to list the most recent tickets.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        query: { type: "string", description: "Free text or ticket number (e.g. 'ZT-1001')" },
+        status: { type: "string", enum: ["open", "in_progress", "waiting_on_customer", "resolved", "closed"], description: "Optional status filter" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "get_support_ticket",
+    description:
+      "Get one of the user's support tickets by its id (the 'id' from search_support_tickets, not the ZT- number), including the customer-visible reply thread and current status.",
+    input_schema: {
+      type: "object" as const,
+      properties: { ticketId: { type: "string", description: "Ticket id from search_support_tickets" } },
+      required: ["ticketId"],
+    },
+  },
   // ServiceNow / Splunk / SAINT / CrowdStrike / Tenable / AWS (connector-tools.ts)
   ...CONNECTOR_READ_TOOLS,
 ];
@@ -1514,6 +1538,34 @@ export const WRITE_TOOLS: Tool[] = [
       required: ["capabilityDescription"],
     },
   },
+  {
+    name: "create_support_ticket",
+    description:
+      "Raise a support ticket with ZeroTrusted.ai support on the user's behalf. Use ONLY after genuinely trying to resolve the problem yourself (docs, diagnostics, tools) and after checking search_support_tickets for a duplicate, or when the user explicitly asks for a human/ticket. Draft the subject and description from the conversation: what the user was trying to do, exact error text, page/module, relevant ids, and what was already tried. NEVER include passwords, API keys, tokens or other secrets. Requires user approval. Do not promise a response time.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        subject: { type: "string", description: "Short summary, 3-200 characters" },
+        description: { type: "string", description: "Full details, at least 10 characters: goal, observed vs expected behaviour, error text, steps tried" },
+        category: { type: "string", enum: ["issue", "question", "access", "feature_request", "security"], description: "Default 'issue'" },
+        priority: { type: "string", enum: ["low", "normal", "high", "urgent"], description: "Default 'normal'. Use 'urgent' only when the user states production impact or an active security incident." },
+      },
+      required: ["subject", "description"],
+    },
+  },
+  {
+    name: "reply_to_support_ticket",
+    description:
+      "Add a customer reply to one of the user's existing support tickets (e.g. extra details they asked you to send to support). Requires user approval. Not possible on closed tickets.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        ticketId: { type: "string", description: "Ticket id from search_support_tickets" },
+        body: { type: "string", description: "Reply text (no secrets)" },
+      },
+      required: ["ticketId", "body"],
+    },
+  },
   // Approval-gated connector writes (connector-tools.ts). Deliberately NOT in SAFE_WRITE_TOOL_NAMES:
   // they stay behind COPILOT_WRITE_TOOLS_ENABLED like every other WRITE tool.
   ...CONNECTOR_WRITE_TOOLS,
@@ -1544,10 +1596,18 @@ export const COPILOT_WRITE_TOOLS_ENABLED = process.env.COPILOT_WRITE_TOOLS_ENABL
 // a step within one. apply_test_run_patches_to_production is deliberately
 // excluded — it's the one tool that copies a draft plan into production, and
 // stays behind the full switch like every other WRITE tool.
+//
+// Support-first additions: create_support_ticket / reply_to_support_ticket only
+// insert a new row (or message) into the caller's OWN customer-scoped support
+// records through AISOAR's authenticated /api/support/* routes. They cannot
+// modify an existing live configuration, plan or resource, so they cannot reach
+// the failure mode behind the lockdown, and both still need explicit user approval.
 export const SAFE_WRITE_TOOL_NAMES = new Set([
   "run_workflow_rule_test",
   "patch_launchpad_unit_plan",
   "resolve_test_run_destructive_step",
+  "create_support_ticket",
+  "reply_to_support_ticket",
 ]);
 
 export const EXPOSED_TOOLS = COPILOT_WRITE_TOOLS_ENABLED

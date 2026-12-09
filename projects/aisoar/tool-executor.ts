@@ -266,6 +266,20 @@ export async function executeReadTool(
   const cookies = ctx.userToken; // AISOAR uses session cookies, passed as the "token"
 
   switch (toolName) {
+    case "search_support_tickets": {
+      const params = new URLSearchParams();
+      if (typeof input.query === "string" && input.query.trim()) params.set("q", input.query.trim().slice(0, 100));
+      if (typeof input.status === "string" && input.status) params.set("status", input.status);
+      const qs = params.toString();
+      return apiCall(`${base}/api/support/tickets${qs ? `?${qs}` : ""}`, { method: "GET" }, cookies);
+    }
+
+    case "get_support_ticket": {
+      const ticketId = String(input.ticketId ?? "").trim();
+      if (!ticketId) return JSON.stringify({ error: true, message: "ticketId is required" });
+      return apiCall(`${base}/api/support/tickets/${encodeURIComponent(ticketId)}`, { method: "GET" }, cookies);
+    }
+
     case "get_dashboard_stats": {
       return apiCall(`${base}/api/admin/dashboard`, { method: "GET" }, cookies);
     }
@@ -1346,6 +1360,36 @@ export async function executeWriteTool(
       return apiCall(
         `${base}/api/launchpad/workflows/${workflowId}/runs/${runId}/variables/${encodeURIComponent(name as string)}`,
         { method: "PATCH", body: JSON.stringify({ value }) },
+        cookies
+      );
+    }
+
+    case "create_support_ticket": {
+      // customerId is never sent: AISOAR derives the tenant from the session cookie.
+      const footer = "\n\n— Raised from AISOAR Copilot (first-line support).";
+      const description = String(input.description ?? "").slice(0, 8000 - footer.length) + footer;
+      return apiCall(
+        `${base}/api/support/tickets`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            subject: String(input.subject ?? "").slice(0, 200),
+            description,
+            category: input.category,
+            priority: input.priority,
+            pagePath: "copilot-chat",
+          }),
+        },
+        cookies
+      );
+    }
+
+    case "reply_to_support_ticket": {
+      const ticketId = String(input.ticketId ?? "").trim();
+      if (!ticketId) return { error: true, message: "ticketId is required" };
+      return apiCall(
+        `${base}/api/support/tickets/${encodeURIComponent(ticketId)}/replies`,
+        { method: "POST", body: JSON.stringify({ body: String(input.body ?? "").slice(0, 8000) }) },
         cookies
       );
     }
