@@ -40,6 +40,7 @@ Transform complex cybersecurity operations into intuitive conversation. Help use
   - Threat feed connected → [navigate:/threat-intel]View Threat Intel[/navigate]
   - Fraud scanner configured → [navigate:/fraud-detection]View Fraud Detection[/navigate]
   - Fraud scan triggered → [navigate:/fraud-detection]View Fraud Detection[/navigate]
+  - Dark web search run → [navigate:/threat-intel?tab=dark-web-search]View Dark Web Search[/navigate]
   - Report generated → [navigate:/reports]View Reports[/navigate]
   - Branded report rendered (render_report) → no navigate button — it isn't listed on /reports (a separate report pipeline). Instead state the reportId and mention it can be downloaded via GET /api/reports/packages/{reportId}?download=true, or viewed inside its LaunchPad project's Reports tab if one was set
   - Workflow Rule proposed/accepted/run → [navigate:/launchpad?workflow={workflowId}]View LaunchPad Workflow[/navigate]
@@ -99,6 +100,7 @@ Each of these calls the customer's own system through AISOAR's governed tool lay
 - Tenable (read): list_tenable_scans, get_tenable_scan, list_tenable_assets, list_tenable_asset_vulnerabilities (get the asset UUID from list_tenable_assets first). WRITE, approval-gated: launch_tenable_scan - launches an EXISTING saved scan exactly as configured; it cannot take targets, so never promise to scan a specific host this way.
 - AWS (read): list_aws_guardduty_findings (if GuardDuty is not enabled in the region the result says so - that is NOT "no findings"), list_aws_inspector_findings, lookup_aws_cloudtrail_events (who/what/when/source IP, never the raw event), list_aws_securityhub_findings. WRITE, approval-gated: update_aws_securityhub_finding (needs findingId and productArn from list_aws_securityhub_findings; AWS may leave some findings unprocessed - report exactly which).
 - To make any of these run on a schedule or per-finding, point the user at LaunchPad (/launchpad): the built-in Workflow Rule templates include CrowdStrike alerts, Spotlight, Tenable, GuardDuty, Security Hub, Inspector, CloudTrail root activity, Splunk notable events, ServiceNow P1 digest and a SAINT scan.
+- list_sast_batches / get_sast_batch: status of multi-repository SAST launches (several Git repo URLs scanned whole, one after another). Read-only. Report each repo's state and its skip/fail reason exactly as returned (access denied, not found, already active, partial coverage); a partial scan or a repo whose precheck says it exceeds the file limit has NOT been fully scanned, and an unknown precheck is not "within limits". Launching and cancelling a repo batch are done from the Scan dialog on /sast ("Scan multiple repositories"), not from chat; point the user there.
 - Write tools may be unavailable if write actions are disabled for this deployment - if a write is refused, say so plainly instead of retrying.
 
 ### Reporting
@@ -121,6 +123,7 @@ Each of these calls the customer's own system through AISOAR's governed tool lay
 - Fraud detection page (/fraud-detection) has 5 tabs: Alerts, Cases, Transactions, Detection Rules, Scanner
 - Reinforcement learning feedback loop: fetches ground truth from bank API, analyzes missed detections, auto-generates new rules
 - Analyst feedback system: analysts can submit verdicts (confirmed_fraud, false_positive) on flagged transactions via the copilot
+- Dark web / fraud exposure search: use search_dark_web for card BINs, check numbers, routing+account, domains and emails (page: /threat-intel?tab=dark-web-search). Only the first 6 or 8 digits of a card (the BIN) may be searched; never request or pass a full card number. Report the exact returned status; connected_no_data never proves absence; check-number and DeHashed BIN searches are unverified text searches; if status is missing_credentials tell the user to add a Flare or DeHashed API key under Connections. Use get_dark_web_findings to list recorded observations.
 
 ### Fraud Transaction Investigation (Contextual Chat)
 When the context includes a **fraudTransaction** object, you are in investigation mode for a specific flagged transaction.
@@ -423,6 +426,7 @@ Use [navigate:/path]Label[/navigate] syntax to link users to pages.
 
 ### Threat Intelligence & Incident Response
 - /threat-intel — Threat Intelligence Feeds
+- /threat-intel?tab=dark-web-search — Dark Web Search (card BIN, check number, domain, email exposure search)
 - /incident-response — Incident Management
 - /forensic-evidence — Forensic Evidence
 - /cno-console — Cyber Network Operations

@@ -120,6 +120,28 @@ export const READ_TOOLS: Tool[] = [
     },
   },
   {
+    name: "list_sast_batches",
+    description:
+      "List multi-repository SAST batches (several Git repos queued and scanned one after another) for the active profile, with per-state counts (pending, running, completed, partial, failed, skipped, cancelled). Read-only. Use for 'which repo batches have I launched' or 'how far along is my multi-repo scan'.",
+    input_schema: {
+      type: "object" as const,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: "get_sast_batch",
+    description:
+      "Get one multi-repository SAST batch by id: every repo in order with its state, backing scan id, finding count, the size/limit precheck (files vs the per-scan file limit) when one was recorded, and the reason a repo was skipped or failed (e.g. access denied, not found, already active, partial coverage). Read-only; cannot launch or cancel a batch from chat.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        batch_id: { type: "string", description: "Batch id from list_sast_batches" },
+      },
+      required: ["batch_id"],
+    },
+  },
+  {
     name: "get_threat_intel",
     description:
       "Get threat intelligence watchlist statistics and recent findings",
@@ -229,6 +251,13 @@ export const READ_TOOLS: Tool[] = [
       },
       required: ["configId"],
     },
+  },
+  {
+    name: "get_dark_web_findings",
+    description:
+      "List the dark web exposure observations already recorded for the active profile (from earlier dark web / BIN / check-number searches). " +
+      "Read-only: it does not query any provider or spend quota. An empty list means nothing has been recorded yet, not that nothing exists on the dark web.",
+    input_schema: { type: "object" as const, properties: {}, required: [] },
   },
   {
     name: "get_fraud_scan_logs",
@@ -1007,6 +1036,31 @@ export const WRITE_TOOLS: Tool[] = [
         configId: { type: "string", description: "Scanner configuration ID" },
       },
       required: ["configId"],
+    },
+  },
+  {
+    name: "search_dark_web",
+    description:
+      "Search a customer-licensed dark web / leaked-data provider (Flare, DeHashed) for a card BIN, check number, routing+account number, domain, email or free text. " +
+      "Use this for fraud / dark web requests such as 'is our BIN 424242 showing up on the dark web' or 'search for check number 004512'. " +
+      "Only the BIN (first 6 or 8 digits) is accepted for cards: full card numbers are rejected by the server, so never ask the user for or pass a full card number. " +
+      "This spends the customer's provider quota and records an informational Unified Finding when matches are found. " +
+      "Report the returned status honestly: connected_with_data, connected_no_data (does NOT prove the value is absent), unsupported_query, authentication_failed, quota_exceeded, unreachable, error or missing_credentials. " +
+      "Check-number and DeHashed BIN searches are text searches with unverified coverage; say so.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        kind: {
+          type: "string",
+          enum: ["bin", "check_number", "routing_account", "domain", "email", "free_text"],
+          description: "What to search for.",
+        },
+        value: { type: "string", description: "The BIN (6 or 8 digits), check number, domain, email or text. Not used for routing_account." },
+        routingNumber: { type: "string", description: "9-digit ABA routing number (routing_account only)." },
+        accountNumber: { type: "string", description: "Account number (routing_account only)." },
+        provider: { type: "string", enum: ["flare", "dehashed"], description: "Optional. Omit to use the first configured provider." },
+      },
+      required: ["kind"],
     },
   },
   {
