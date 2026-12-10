@@ -389,6 +389,10 @@ export async function executeReadTool(
       );
     }
 
+    case "get_dark_web_findings": {
+      return apiCall(`${base}/api/threat-intel/darkweb/findings`, { method: "GET" }, cookies);
+    }
+
     case "get_fraud_scan_logs": {
       const configId = input.configId as string;
       const limit = input.limit || 20;
@@ -1119,6 +1123,21 @@ export async function executeWriteTool(
       return apiCall(
         `${base}/api/fraud/feedback/run/${configId}`,
         { method: "POST", body: JSON.stringify({}) },
+        cookies
+      );
+    }
+
+    case "search_dark_web": {
+      // Forward only the search fields. Tenant/profile come from the session on the server,
+      // never from the model's arguments.
+      const body: Record<string, unknown> = { kind: input.kind };
+      if (input.value !== undefined) body.value = input.value;
+      if (input.routingNumber !== undefined) body.routingNumber = input.routingNumber;
+      if (input.accountNumber !== undefined) body.accountNumber = input.accountNumber;
+      if (input.provider !== undefined) body.provider = input.provider;
+      return apiCall(
+        `${base}/api/threat-intel/darkweb/search`,
+        { method: "POST", body: JSON.stringify(body) },
         cookies
       );
     }

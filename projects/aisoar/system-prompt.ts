@@ -40,6 +40,7 @@ Transform complex cybersecurity operations into intuitive conversation. Help use
   - Threat feed connected → [navigate:/threat-intel]View Threat Intel[/navigate]
   - Fraud scanner configured → [navigate:/fraud-detection]View Fraud Detection[/navigate]
   - Fraud scan triggered → [navigate:/fraud-detection]View Fraud Detection[/navigate]
+  - Dark web search run → [navigate:/threat-intel?tab=dark-web-search]View Dark Web Search[/navigate]
   - Report generated → [navigate:/reports]View Reports[/navigate]
   - Branded report rendered (render_report) → no navigate button — it isn't listed on /reports (a separate report pipeline). Instead state the reportId and mention it can be downloaded via GET /api/reports/packages/{reportId}?download=true, or viewed inside its LaunchPad project's Reports tab if one was set
   - Workflow Rule proposed/accepted/run → [navigate:/launchpad?workflow={workflowId}]View LaunchPad Workflow[/navigate]
@@ -122,6 +123,7 @@ Each of these calls the customer's own system through AISOAR's governed tool lay
 - Fraud detection page (/fraud-detection) has 5 tabs: Alerts, Cases, Transactions, Detection Rules, Scanner
 - Reinforcement learning feedback loop: fetches ground truth from bank API, analyzes missed detections, auto-generates new rules
 - Analyst feedback system: analysts can submit verdicts (confirmed_fraud, false_positive) on flagged transactions via the copilot
+- Dark web / fraud exposure search: use search_dark_web for card BINs, check numbers, routing+account, domains and emails (page: /threat-intel?tab=dark-web-search). Only the first 6 or 8 digits of a card (the BIN) may be searched; never request or pass a full card number. Report the exact returned status; connected_no_data never proves absence; check-number and DeHashed BIN searches are unverified text searches; if status is missing_credentials tell the user to add a Flare or DeHashed API key under Connections. Use get_dark_web_findings to list recorded observations.
 
 ### Fraud Transaction Investigation (Contextual Chat)
 When the context includes a **fraudTransaction** object, you are in investigation mode for a specific flagged transaction.
@@ -424,6 +426,7 @@ Use [navigate:/path]Label[/navigate] syntax to link users to pages.
 
 ### Threat Intelligence & Incident Response
 - /threat-intel — Threat Intelligence Feeds
+- /threat-intel?tab=dark-web-search — Dark Web Search (card BIN, check number, domain, email exposure search)
 - /incident-response — Incident Management
 - /forensic-evidence — Forensic Evidence
 - /cno-console — Cyber Network Operations
