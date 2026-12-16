@@ -38,7 +38,21 @@ function extractOpenAIShape(err: any): { status?: number; code?: string; message
  * Classify a raw LLM SDK error into a stable category + the provider's
  * actual message, so callers never have to guess from HTTP status alone.
  */
+const KNOWN_CODES = new Set<ProviderErrorCode>([
+  "invalid_api_key", "insufficient_credits", "rate_limited", "context_too_long",
+  "invalid_request", "server_error", "unknown",
+]);
+
 export function classifyProviderError(err: any, provider: ProviderName): ClassifiedError {
+  // A host-supplied client (provider "custom") may classify its own failures
+  // by setting err.code to one of the stable categories. Trust that first,
+  // regardless of provider, so the host's wording and category both survive.
+  if (typeof err?.code === "string" && KNOWN_CODES.has(err.code as ProviderErrorCode)) {
+    return {
+      code: err.code as ProviderErrorCode,
+      providerMessage: err?.message ?? "An unknown error occurred.",
+    };
+  }
   if (provider === "openai") {
     const { status, code, message } = extractOpenAIShape(err);
     const providerMessage = message ?? "An unknown error occurred.";

@@ -2,7 +2,7 @@ import type { LLMProvider, LLMConfig, ProviderName } from "../llm-types";
 import { AnthropicProvider } from "./anthropic";
 import { OpenAIProvider } from "./openai";
 
-const DEFAULT_MODELS: Record<ProviderName, string> = {
+const DEFAULT_MODELS: Record<Exclude<ProviderName, "custom">, string> = {
   anthropic: "claude-sonnet-4-20250514",
   openai: "gpt-4.1-mini",
 };
@@ -29,7 +29,9 @@ export function getLLMConfig(): LLMConfig {
     apiKey = process.env.ANTHROPIC_API_KEY || "";
   }
 
-  const model = process.env.LLM_MODEL || DEFAULT_MODELS[provider] || DEFAULT_MODELS.anthropic;
+  const model = process.env.LLM_MODEL
+    || (provider === "custom" ? undefined : DEFAULT_MODELS[provider])
+    || DEFAULT_MODELS.anthropic;
 
   return { provider, model, apiKey };
 }
@@ -38,7 +40,10 @@ export function getLLMConfig(): LLMConfig {
  * Create the appropriate LLM provider instance from config.
  */
 export function createProvider(config: LLMConfig): LLMProvider {
+  if (config.client) return config.client;
   switch (config.provider) {
+    case "custom":
+      throw new Error('LLM provider "custom" requires a host-supplied client.');
     case "openai":
       return new OpenAIProvider(config.apiKey);
     case "anthropic":
