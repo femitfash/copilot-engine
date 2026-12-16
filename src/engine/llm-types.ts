@@ -72,11 +72,21 @@ export interface LLMProvider {
 
 // ─── Provider Config ────────────────────────────────────────────────────
 
-export type ProviderName = "anthropic" | "openai";
+/**
+ * "custom" means the host app supplied its own LLMProvider in `client`
+ * (for example a governed gateway that dispatches to Bedrock, Azure OpenAI,
+ * Gemini, a local runtime, or anything else). The engine then never builds
+ * an SDK client or touches `apiKey`.
+ */
+export type ProviderName = "anthropic" | "openai" | "custom";
 
 export interface LLMConfig {
   provider: ProviderName;
   model: string;
+  /** Ignored when `client` is set. */
   apiKey: string;
   maxTokens?: number;
+  /** Host-supplied provider. Required when provider is "custom"; when set it
+   *  is always used instead of the built-in Anthropic/OpenAI adapters. */
+  client?: LLMProvider;
 }
