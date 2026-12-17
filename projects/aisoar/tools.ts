@@ -596,7 +596,8 @@ export const READ_TOOLS: Tool[] = [
     input_schema: {
       type: "object" as const,
       properties: {
-        id: { type: "string", description: "Module doc ID, e.g. 'platform:launchpad-workflow-rules'. If unsure of the exact id, omit this to get the full catalog with every doc's id and name." },
+        id: { type: "string", description: "Module doc ID, e.g. 'platform:launchpad-workflow-rules'. If unsure of the exact id, pass a query instead, or omit both to get every doc's id and name." },
+        query: { type: "string", description: "Words to search the docs for, e.g. 'call home' or 'deploy client'. Returns the best matching ids." },
       },
       required: [],
     },
