@@ -5,6 +5,18 @@ import { splitHistoryForSummary, summarizeOlderHistory } from "./history-summari
 const MAX_ITERATIONS = 6;
 const MAX_TOOL_RESULT_CHARS = 8000;
 const MAX_HISTORY_MESSAGES = 20;
+// Read tools are calls to the host app's own API; cap how many hit it at once.
+const MAX_PARALLEL_TOOLS = 4;
+const LAST_STEP_INSTRUCTION =
+  "This is your last step for this request: answer now with what you already have, and do not request more lookups. " +
+  "Say what you could not check. You may still propose an action for approval.";
+const STEP_LIMIT_NOTICE =
+  "I reached the step limit before I finished. Ask me to continue, or narrow the question.";
+const TRUNCATED_NOTICE = "This reply was cut off at the length limit. Ask me to continue.";
+
+function appendNotice(text: string, notice: string): string {
+  return text ? `${text}\n\n_${notice}_` : notice;
+}
 
 // Best-effort, cheap extraction of a human-readable progress line from a
 // tool's raw JSON result — only worth it for the handful of tools whose
@@ -95,11 +107,52 @@ export async function runAgenticLoop(
     { role: "user" as const, content: userMessage },
   ];
 
+  // WRITE tool: queue for approval, do NOT execute
+  function queueWrite(toolCall: ToolUseBlock): ToolResult {
+    onProgress?.({ toolName: toolCall.name, isWrite: true });
+    pendingActions.push({
+      id: toolCall.id,
+      name: toolCall.name,
+      input: toolCall.input,
+      status: "pending",
+    });
+    return {
+      tool_use_id: toolCall.id,
+      content:
+        "[SYSTEM] ACTION NOT EXECUTED — QUEUED FOR USER APPROVAL. " +
+        "The action has NOT been performed yet. The user will see an Approve/Reject card in the UI. " +
+        "You MUST tell the user: \"I've queued [action] for your approval.\" " +
+        "NEVER say the action was completed, created, done, or successful.",
+    };
+  }
+
+  // READ tool: execute immediately and feed result back
+  async function runTool(toolCall: ToolUseBlock): Promise<ToolResult> {
+    if (writeToolNames.has(toolCall.name)) return queueWrite(toolCall);
+    try {
+      const result = await executeReadTool(toolCall.name, toolCall.input, ctx);
+      onProgress?.({
+        toolName: toolCall.name,
+        isWrite: false,
+        summary: summarizeToolResult(result),
+      });
+      return { tool_use_id: toolCall.id, content: truncateResult(result) };
+    } catch (err: any) {
+      return {
+        tool_use_id: toolCall.id,
+        content: `Error executing ${toolCall.name}: ${err.message}`,
+        is_error: true,
+      };
+    }
+  }
+
   for (let i = 0; i < MAX_ITERATIONS; i++) {
+    const lastStep = i === MAX_ITERATIONS - 1;
     const response = await provider.createMessage({
       model: config.model,
       maxTokens: config.maxTokens || 16384,
-      system: systemPrompt,
+      // Tools stay declared: providers reject a history with tool blocks but no tools.
+      system: lastStep ? `${systemPrompt}\n\n${LAST_STEP_INSTRUCTION}` : systemPrompt,
       tools,
       messages,
     });
@@ -117,7 +170,8 @@ export async function runAgenticLoop(
     );
 
     if (response.stopReason === "max_tokens") {
-      // Response was truncated — return what we have
+      // Response was truncated — return what we have, and say so
+      collectedText = appendNotice(collectedText, TRUNCATED_NOTICE);
       break;
     }
 
@@ -125,52 +179,21 @@ export async function runAgenticLoop(
       break; // No more tool calls, we're done
     }
 
-    // Process tool calls
-    const toolResults: ToolResult[] = [];
-
-    for (const toolCall of toolUseBlocks) {
-      if (writeToolNames.has(toolCall.name)) {
-        // WRITE tool: queue for approval, do NOT execute
-        onProgress?.({ toolName: toolCall.name, isWrite: true });
-        pendingActions.push({
-          id: toolCall.id,
-          name: toolCall.name,
-          input: toolCall.input,
-          status: "pending",
-        });
-        toolResults.push({
-          tool_use_id: toolCall.id,
-          content:
-            "[SYSTEM] ACTION NOT EXECUTED — QUEUED FOR USER APPROVAL. " +
-            "The action has NOT been performed yet. The user will see an Approve/Reject card in the UI. " +
-            "You MUST tell the user: \"I've queued [action] for your approval.\" " +
-            "NEVER say the action was completed, created, done, or successful.",
-        });
-      } else {
-        // READ tool: execute immediately and feed result back
-        try {
-          const result = await executeReadTool(
-            toolCall.name,
-            toolCall.input,
-            ctx
-          );
-          onProgress?.({
-            toolName: toolCall.name,
-            isWrite: false,
-            summary: summarizeToolResult(result),
-          });
-          toolResults.push({
-            tool_use_id: toolCall.id,
-            content: truncateResult(result),
-          });
-        } catch (err: any) {
-          toolResults.push({
-            tool_use_id: toolCall.id,
-            content: `Error executing ${toolCall.name}: ${err.message}`,
-            is_error: true,
-          });
-        }
+    if (lastStep) {
+      // Nothing can read another lookup, but a proposed action still needs approval.
+      const writes = toolUseBlocks.filter((b) => writeToolNames.has(b.name));
+      writes.forEach(queueWrite);
+      if (writes.length < toolUseBlocks.length) {
+        collectedText = appendNotice(collectedText, STEP_LIMIT_NOTICE);
       }
+      break;
+    }
+
+    // Process tool calls: reads in parallel, results in the order the model asked
+    const toolResults: ToolResult[] = [];
+    for (let at = 0; at < toolUseBlocks.length; at += MAX_PARALLEL_TOOLS) {
+      const batch = toolUseBlocks.slice(at, at + MAX_PARALLEL_TOOLS);
+      toolResults.push(...(await Promise.all(batch.map(runTool))));
     }
 
     // Add assistant response + tool results to message history for next iteration
