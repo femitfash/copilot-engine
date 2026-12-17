@@ -181,13 +181,19 @@ function listModuleDocs(docs: ModuleDocPayload[]): string {
   return JSON.stringify({ total: docs.length, domains, message: "Too many docs to list. Call get_module_doc again with a query." });
 }
 
+const SEARCH_FILLER_WORDS = new Set("a an and can do for how i in is it my of on or so the to with".split(" "));
+
 function searchModuleDocs(docs: ModuleDocPayload[], query: string): string {
-  const terms = query.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const terms = (query.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((t) => !SEARCH_FILLER_WORDS.has(t));
   const score = (d: ModuleDocPayload) => {
     const title = `${d.id} ${d.name}`.toLowerCase();
     const summary = `${d.route ?? ""} ${d.overview ?? ""}`.toLowerCase();
     const steps = (d.howToUse ?? []).join(" ").toLowerCase();
-    return terms.reduce((sum, t) => sum + (title.includes(t) ? 10 : summary.includes(t) ? 3 : steps.includes(t) ? 1 : 0), 0);
+    // Match at the start of a word, so "ai" does not hit "maintain" while "firewall" still hits "firewalls".
+    return terms.reduce((sum, t) => {
+      const word = new RegExp(`(^|[^a-z0-9])${t}`);
+      return sum + (word.test(title) ? 10 : word.test(summary) ? 3 : word.test(steps) ? 1 : 0);
+    }, 0);
   };
   const modules = docs
     .map((d) => ({ d, points: score(d) }))
@@ -869,13 +875,17 @@ export async function executeReadTool(
     case "get_module_doc": {
       const id = input.id as string | undefined;
       if (id) {
-        const doc = await apiCallJson<ModuleDocPayload>(
+        const { data: doc, status, message } = await apiCallJsonChecked<ModuleDocPayload>(
           `${base}/api/module-docs/${encodeURIComponent(id)}`,
           { method: "GET" },
           cookies
         );
         if (!doc) {
-          return JSON.stringify({ error: `No module doc "${id}". Call get_module_doc with a query to find the right id.` });
+          return JSON.stringify({
+            error: status === 404
+              ? `No module doc "${id}". Call get_module_doc with a query to find the right id.`
+              : `Could not load module doc "${id}" (${status ?? "no response"}): ${(message ?? "").slice(0, 200)}. This does not mean the doc is missing.`,
+          });
         }
         return truncate(JSON.stringify(compactModuleDoc(doc)));
       }
