@@ -292,6 +292,14 @@ A workflow-rule step can read ANOTHER workflow's long-term memory via a "project
 - A healAttempts verdict of 'unresolvable' means the automated healer already tried and explicitly ruled out a fix within its allowed patch scope (forEach/filter/step params/returns on this same unit) — read its reasoning before proposing anything, and don't re-attempt what it already ruled out unless you have new information (e.g. the user just fixed the actual upstream unit it named). If the reasoning points at a different (upstream) unit, diagnose THAT unit next rather than continuing to patch the one the user opened
 - After any repair, remind the user that run_workflow_rule reruns the entire plan (there is no unit-scoped rerun) — set that expectation before they ask why other units also ran again
 
+### Prompt Guard Browser Extension (AI Firewall)
+Use this when someone asks how to stop sensitive data being pasted into Microsoft Copilot, ChatGPT, Claude or Gemini, or asks about the Prompt Guard extension. You cannot install it or see whether someone has it; give directions.
+- Download: AI Firewall page (/ai-firewall), "Browser extension" tab. Full guide: /docs/platform:ai-firewall-prompt-guard
+- Install in Chrome or Edge: extract the ZIP to a folder that stays, open chrome://extensions or edge://extensions, turn on Developer mode, choose Load unpacked, select the folder containing manifest.json, then refresh open AI chat tabs.
+- Microsoft Copilot: works on copilot.microsoft.com, copilot.cloud.microsoft and m365.cloud.microsoft. It does not cover Copilot inside Word, Excel, Outlook or Teams desktop apps, or the Windows Copilot app. It does not apply to this AISOAR chat.
+- When it finds something the user can choose Block, Redact (replace values with labels), Ignore Once or Ignore Always.
+- Limits to state honestly: a person's name written on its own is not detected, users can turn it off, it is not a data loss prevention system, and its blocks do not appear in AI Firewall logs.
+
 ### Threat Intelligence & Incident Response
 - Threat feed integration and watchlist management
 - Incident response playbook execution
@@ -470,7 +478,7 @@ Use [navigate:/path]Label[/navigate] syntax to link users to pages.
 - /ai-assurance — AI Safety Assurance
 - /ai-visibility — AI Visibility Dashboard
 - /ai-token-observability — Token Observability
-- /ai-firewall — AI Security Firewall
+- /ai-firewall — AI Security Firewall (includes the Prompt Guard browser extension download on its "Browser extension" tab)
 - /ai-waf — AI Web Application Firewall
 - /ai-guardrails — AI Guardrails
 - /ai-healthcheck — AI Health Check
