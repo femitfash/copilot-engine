@@ -153,6 +153,57 @@ function truncate(json: string): string {
   }
 }
 
+interface ModuleDocPayload {
+  id: string;
+  name: string;
+  domain: string;
+  route?: string;
+  overview?: string;
+  howToUse?: string[];
+  tools?: unknown[];
+  dataSources?: unknown[];
+  [key: string]: unknown;
+}
+
+// /api/module-docs expands tools and connectors into full definitions; names are enough here.
+function compactModuleDoc(doc: ModuleDocPayload): ModuleDocPayload {
+  const names = (items?: unknown[]) => items?.map((item) => (item as { name?: string }).name ?? item);
+  return { ...doc, tools: names(doc.tools), dataSources: names(doc.dataSources) };
+}
+
+// The catalog must never be silently cut: a doc missing from the list looks like a feature
+// that does not exist. When the list no longer fits, say so and ask for a query.
+function listModuleDocs(docs: ModuleDocPayload[]): string {
+  const list = JSON.stringify({ modules: docs.map((d) => ({ id: d.id, name: d.name })) });
+  if (list.length <= MAX_RESULT_SIZE) return list;
+  const domains: Record<string, number> = {};
+  for (const d of docs) domains[d.domain] = (domains[d.domain] ?? 0) + 1;
+  return JSON.stringify({ total: docs.length, domains, message: "Too many docs to list. Call get_module_doc again with a query." });
+}
+
+const SEARCH_FILLER_WORDS = new Set("a an and can do for how i in is it my of on or so the to with".split(" "));
+
+function searchModuleDocs(docs: ModuleDocPayload[], query: string): string {
+  const terms = (query.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((t) => !SEARCH_FILLER_WORDS.has(t));
+  const score = (d: ModuleDocPayload) => {
+    const title = `${d.id} ${d.name}`.toLowerCase();
+    const summary = `${d.route ?? ""} ${d.overview ?? ""}`.toLowerCase();
+    const steps = (d.howToUse ?? []).join(" ").toLowerCase();
+    // Match at the start of a word, so "ai" does not hit "maintain" while "firewall" still hits "firewalls".
+    return terms.reduce((sum, t) => {
+      const word = new RegExp(`(^|[^a-z0-9])${t}`);
+      return sum + (word.test(title) ? 10 : word.test(summary) ? 3 : word.test(steps) ? 1 : 0);
+    }, 0);
+  };
+  const modules = docs
+    .map((d) => ({ d, points: score(d) }))
+    .filter((m) => m.points > 0)
+    .sort((a, b) => b.points - a.points)
+    .slice(0, 10)
+    .map(({ d }) => ({ id: d.id, name: d.name, route: d.route, overview: (d.overview ?? "").slice(0, 200) }));
+  return truncate(JSON.stringify({ modules }));
+}
+
 async function apiCall(
   url: string,
   options: RequestInit,
@@ -824,19 +875,29 @@ export async function executeReadTool(
     case "get_module_doc": {
       const id = input.id as string | undefined;
       if (id) {
-        return apiCall(
+        const { data: doc, status, message } = await apiCallJsonChecked<ModuleDocPayload>(
           `${base}/api/module-docs/${encodeURIComponent(id)}`,
           { method: "GET" },
           cookies
         );
+        if (!doc) {
+          return JSON.stringify({
+            error: status === 404
+              ? `No module doc "${id}". Call get_module_doc with a query to find the right id.`
+              : `Could not load module doc "${id}" (${status ?? "no response"}): ${(message ?? "").slice(0, 200)}. This does not mean the doc is missing.`,
+          });
+        }
+        return truncate(JSON.stringify(compactModuleDoc(doc)));
       }
-      const catalog = await apiCallJson<{ modules?: { id: string; name: string; domain: string; overview: string }[] }>(
+      const catalog = await apiCallJson<{ modules?: ModuleDocPayload[] }>(
         `${base}/api/module-docs`,
         { method: "GET" },
         cookies
       );
-      const modules = (catalog?.modules ?? []).map((m) => ({ id: m.id, name: m.name, domain: m.domain, overview: m.overview }));
-      return truncate(JSON.stringify({ modules }));
+      if (!catalog) return JSON.stringify({ error: "Could not load the module documentation catalog" });
+      const modules = catalog.modules ?? [];
+      const query = typeof input.query === "string" ? input.query.trim() : "";
+      return query ? searchModuleDocs(modules, query) : listModuleDocs(modules);
     }
 
     case "get_launchpad_pending_approvals": {
