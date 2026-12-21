@@ -48,7 +48,10 @@ export class AnthropicProvider implements LLMProvider {
 
     return {
       content,
-      stopReason: response.stop_reason === "tool_use" ? "tool_use" : "end_turn",
+      stopReason:
+        response.stop_reason === "tool_use" || response.stop_reason === "max_tokens"
+          ? response.stop_reason
+          : "end_turn",
     };
   }
 }

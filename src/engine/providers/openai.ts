@@ -102,7 +102,9 @@ export class OpenAIProvider implements LLMProvider {
     }
 
     const stopReason =
-      choice.finish_reason === "tool_calls" ? "tool_use" : "end_turn";
+      choice.finish_reason === "tool_calls"
+        ? "tool_use"
+        : choice.finish_reason === "length" ? "max_tokens" : "end_turn";
 
     return { content, stopReason };
   }
